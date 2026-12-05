@@ -284,8 +284,8 @@ function handleMenuGestures(){
  }
  if(pinching&&!lastPinch){
   const p=cursor;
-  if(activeMenu!=='home'&&pageButton&&p&&p[0]>=pageButton.x&&p[0]<=pageButton.x+pageButton.w&&p[1]>=pageButton.y&&p[1]<=pageButton.y+pageButton.h){activeMenu='home';}
-  else if(activeMenu==='games'&&pageButton&&p&&p[0]>=pageButton.x&&p[0]<=pageButton.x+pageButton.w&&p[1]>=pageButton.y&&p[1]<=pageButton.y+pageButton.h){activeMenu='handlab';resetLab();}
+  if(activeMenu==='games'&&pageButton&&p&&p[0]>=pageButton.x&&p[0]<=pageButton.x+pageButton.w&&p[1]>=pageButton.y&&p[1]<=pageButton.y+pageButton.h){activeMenu='handlab';resetLab();}
+  else if(activeMenu!=='home'&&pageButton&&p&&p[0]>=pageButton.x&&p[0]<=pageButton.x+pageButton.w&&p[1]>=pageButton.y&&p[1]<=pageButton.y+pageButton.h){activeMenu='home';}
   else if(activeMenu==='home'){const b=menu.btn.find(q=>p&&p[0]>=q.x&&p[0]<=q.x+q.w&&p[1]>=q.y&&p[1]<=q.y+q.h);if(b?.n==='JOGOS')activeMenu='games';else if(b?.n==='CONFIGURAÇÕES')activeMenu='settings';}
  }
  lastPinch=pinching;
