@@ -7,7 +7,7 @@
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#fff;touch-action:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:none}
-#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(180deg,#18264b 0%,#f29b62 52%,#f7c47d 68%,#304c32 69%,#14251b 100%);text-align:center;padding:20px;overflow:hidden}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 25% 50%,transparent 0 31%,#000 32% 100%),radial-gradient(circle at 75% 50%,transparent 0 31%,#000 32% 100%),linear-gradient(180deg,#18264b 0%,#f29b62 52%,#f7c47d 68%,#304c32 69%,#14251b 100%);text-align:center;padding:20px;overflow:hidden}
 #ov:before{content:"";position:absolute;left:-8%;right:-8%;bottom:-4%;height:34%;background:linear-gradient(160deg,transparent 0 22%,#253f28 23% 100%);clip-path:polygon(0 45%,18% 20%,35% 43%,55% 12%,72% 40%,100% 15%,100% 100%,0 100%);z-index:0}
 #ov:after{content:"";position:absolute;inset:auto 0 0;height:20%;background:repeating-linear-gradient(100deg,#162b1c 0 3px,#29462a 3px 6px);opacity:.9;z-index:0}
 #ov>*{position:relative;z-index:1}
@@ -137,6 +137,8 @@ const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,
 const items = ['ENTRAR EM VR', 'JOGOS', 'CONFIGURAÇÕES'];
 let activeMenu = 'home', lastPinch = false;
 let EW, EH, cur = [], lastT = 0, menu = {}, pageButton = null;
+let labBlocks=[],grabbedBlock=null,previousGrabPoint=null,labLastTime=0;
+function resetLab(){labBlocks=Array.from({length:8},(_,i)=>({x:EW*.28+(i%4)*EW*.145,y:EH*.43+Math.floor(i/4)*EH*.10,vx:0,vy:0,size:Math.min(EW,EH)*.055,color:['#35dfff','#ff5b75','#ffd166','#7c5cff','#55e58b','#ff9d4d','#f472d0','#9be7ff'][i]}));grabbedBlock=null;previousGrabPoint=null;}
 
 const toEye = p => {
   const vw = vid.videoWidth || 1280, vh = vid.videoHeight || 720, s = Math.max(EW / vw, EH / vh);
@@ -214,33 +216,31 @@ function drawHands(){
 }
 
 function drawSubPage(dx){
-  const m=menu.m;
-  if(activeMenu==='loading'){
-    ctx.save(); ctx.translate(dx,0); ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillStyle='rgba(8,16,36,.94)'; ctx.strokeStyle='#4cc9f0'; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.roundRect(menu.cx-m*.30,menu.cy-m*.22,m*.60,m*.44,m*.05); ctx.fill(); ctx.stroke();
-    ctx.fillStyle='#fff'; ctx.font='600 '+m*.04+'px system-ui'; ctx.fillText('Voltando ao menu...',menu.cx,menu.cy+m*.12);
-    ctx.beginPath(); ctx.arc(menu.cx,menu.cy-m*.06,m*.07,0,Math.PI*2); ctx.strokeStyle='rgba(255,255,255,.22)'; ctx.lineWidth=m*.018; ctx.stroke();
-    const spin = (performance.now() / 420) % (Math.PI * 2);
-    ctx.beginPath(); ctx.arc(menu.cx,menu.cy-m*.06,m*.07,spin,spin+Math.PI*1.35); ctx.strokeStyle='#4cc9f0'; ctx.lineWidth=m*.018; ctx.lineCap='round'; ctx.stroke();
-    ctx.restore();
-    return;
-  }
-  const w=m*.72, h=m*.58, x=menu.cx-w/2, y=menu.cy-h/2;
-  ctx.save(); ctx.translate(dx,0);
-  ctx.fillStyle='rgba(8,16,36,.94)'; ctx.strokeStyle='#4cc9f0'; ctx.lineWidth=2;
-  ctx.beginPath(); ctx.roundRect(x,y,w,h,m*.05); ctx.fill(); ctx.stroke();
-  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='#fff';
-  ctx.font='700 '+m*.055+'px system-ui'; ctx.fillText(activeMenu==='games'?'MENU DE JOGOS':'CONFIGURAÇÕES',menu.cx,menu.cy-h*.25);
-  ctx.font='600 '+m*.034+'px system-ui'; ctx.fillStyle='rgba(255,255,255,.9)';
-  if(activeMenu==='games'){ ctx.fillText('Nenhum jogo encontrado.',menu.cx,menu.cy); ctx.fillText('Instale jogos para tentar jogar.',menu.cx,menu.cy+m*.065); }
-  else { ctx.fillText('Configurações do VR',menu.cx,menu.cy); ctx.fillText('Use o modo VR Box e ajuste as duas telas.',menu.cx,menu.cy+m*.065); }
-  pageButton={x:menu.cx-m*.19,y:menu.cy+h*.28,w:m*.38,h:m*.12};
-  ctx.fillStyle='#4cc9f0'; ctx.beginPath(); ctx.roundRect(pageButton.x,pageButton.y,pageButton.w,pageButton.h,m*.025); ctx.fill();
-  ctx.fillStyle='#06121f'; ctx.font='700 '+m*.04+'px system-ui'; ctx.fillText('VOLTAR',menu.cx,pageButton.y+pageButton.h/2);
-  ctx.restore();
+ const m=menu.m,w=m*.78,h=m*.68,x=menu.cx-w/2,y=menu.cy-h/2;
+ ctx.save();ctx.translate(dx,0);ctx.fillStyle='rgba(5,13,29,.94)';ctx.strokeStyle='#4cc9f0';ctx.lineWidth=2;
+ ctx.beginPath();ctx.roundRect(x,y,w,h,m*.045);ctx.fill();ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
+ ctx.font='700 '+m*.052+'px system-ui';ctx.fillText(activeMenu==='games'?'JOGOS':activeMenu==='handlab'?'HAND PHYSICS LAB':'CONFIGURAÇÕES',menu.cx,y+m*.085);
+ if(activeMenu==='games'){
+  pageButton={x:menu.cx-w*.36,y:menu.cy-m*.04,w:w*.72,h:m*.14};
+  ctx.fillStyle='rgba(76,201,240,.22)';ctx.beginPath();ctx.roundRect(pageButton.x,pageButton.y,pageButton.w,pageButton.h,m*.025);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='700 '+m*.038+'px system-ui';ctx.fillText('HAND PHYSICS LAB',menu.cx,pageButton.y+pageButton.h/2);
+  ctx.fillStyle='#ddd';ctx.font='500 '+m*.026+'px system-ui';ctx.fillText('Pegue e mova os blocos usando pinça.',menu.cx,menu.cy+m*.16);
+ }else if(activeMenu==='handlab'){
+  ctx.fillStyle='#ddd';ctx.font='500 '+m*.025+'px system-ui';ctx.fillText('Junte polegar e indicador para pegar',menu.cx,y+m*.145);
+  const ty=menu.cy+m*.19;
+  ctx.fillStyle='#633d2c';ctx.strokeStyle='#d49a68';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(menu.cx-w*.40,ty,w*.80,m*.25,m*.025);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#8b5a3c';ctx.fillRect(menu.cx-w*.36,ty+m*.23,w*.035,m*.14);ctx.fillRect(menu.cx+w*.325,ty+m*.23,w*.035,m*.14);
+  if(!labBlocks.length)resetLab();
+  const now=performance.now()/1000,dt=Math.min(.04,labLastTime?now-labLastTime:.016);labLastTime=now;
+  for(const q of labBlocks){if(q!==grabbedBlock){q.vy+=EH*.55*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.985;const floor=ty+m*.205-q.size*.5;if(q.y>floor){q.y=floor;q.vy*=-.24;if(Math.abs(q.vy)<EH*.025)q.vy=0;}}
+   ctx.save();ctx.shadowColor=q.color;ctx.shadowBlur=15;ctx.fillStyle=q.color;ctx.beginPath();ctx.roundRect(q.x-q.size/2,q.y-q.size/2,q.size,q.size,m*.012);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.restore();}
+  pageButton={x:menu.cx-w*.22,y:y+h*.83,w:w*.44,h:m*.105};ctx.fillStyle='#4cc9f0';ctx.beginPath();ctx.roundRect(pageButton.x,pageButton.y,pageButton.w,pageButton.h,m*.02);ctx.fill();ctx.fillStyle='#06121f';ctx.font='700 '+m*.032+'px system-ui';ctx.fillText('VOLTAR',menu.cx,pageButton.y+pageButton.h/2);
+ }else{
+  ctx.fillStyle='#ddd';ctx.font='500 '+m*.03+'px system-ui';ctx.fillText('Configurações do VR',menu.cx,menu.cy);
+  pageButton={x:menu.cx-w*.20,y:menu.cy+h*.28,w:w*.40,h:m*.11};ctx.fillStyle='#4cc9f0';ctx.beginPath();ctx.roundRect(pageButton.x,pageButton.y,pageButton.w,pageButton.h,m*.02);ctx.fill();ctx.fillStyle='#06121f';ctx.font='700 '+m*.034+'px system-ui';ctx.fillText('VOLTAR',menu.cx,pageButton.y+pageButton.h/2);
+ }
+ ctx.restore();
 }
-
 function drawMenu(dx){
   if(!menu.visible) return;
   if(activeMenu!=='home'){ drawSubPage(dx); return; }
@@ -272,21 +272,23 @@ function drawMenu(dx){
 }
 
 function handleMenuGestures(){
-  if(!menu.visible){ lastPinch = cur.some(c => c.pinch); return; }
-  // A arminha agora só reposiciona/ancora o menu na mão; nunca troca de página.
-  const pinching = cur.some(c => c.pinch);
-  if(activeMenu==='loading') activeMenu='home';
-  if(pinching && !lastPinch){
-    const p=cur.find(c=>c.pinch)?.pt;
-    if(activeMenu!=='home' && pageButton && p && p[0]>=pageButton.x && p[0]<=pageButton.x+pageButton.w && p[1]>=pageButton.y && p[1]<=pageButton.y+pageButton.h){ activeMenu='home'; }
-    else if(activeMenu==='home'){
-      const b=menu.btn.find(x=>p && p[0]>=x.x && p[0]<=x.x+x.w && p[1]>=x.y && p[1]<=x.y+x.h);
-      if(b?.n==='JOGOS') activeMenu='games';
-      else if(b?.n==='CONFIGURAÇÕES') activeMenu='settings';
-      else if(b?.n==='ENTRAR EM VR') activeMenu='home';
-    }
-  }
-  lastPinch = pinching;
+ if(!menu.visible){lastPinch=cur.some(c=>c.pinch);return;}
+ const pinching=cur.some(c=>c.pinch),cursor=cur.find(c=>c.pinch)?.pt;
+ if(activeMenu==='handlab'){
+  if(pinching&&cursor){
+   if(!grabbedBlock){grabbedBlock=labBlocks.find(q=>Math.hypot(q.x-cursor[0],q.y-cursor[1])<q.size*1.4)||null;previousGrabPoint=cursor.slice();}
+   if(grabbedBlock){const dt=.016;grabbedBlock.vx=(cursor[0]-previousGrabPoint[0])/dt;grabbedBlock.vy=(cursor[1]-previousGrabPoint[1])/dt;grabbedBlock.x=cursor[0];grabbedBlock.y=cursor[1];previousGrabPoint=cursor.slice();}
+  }else if(grabbedBlock){grabbedBlock.vx*=.65;grabbedBlock.vy*=.65;grabbedBlock=null;previousGrabPoint=null;}
+  if(pinching&&!lastPinch&&pageButton&&cursor&&cursor[0]>=pageButton.x&&cursor[0]<=pageButton.x+pageButton.w&&cursor[1]>=pageButton.y&&cursor[1]<=pageButton.y+pageButton.h){activeMenu='games';grabbedBlock=null;}
+  lastPinch=pinching;return;
+ }
+ if(pinching&&!lastPinch){
+  const p=cursor;
+  if(activeMenu!=='home'&&pageButton&&p&&p[0]>=pageButton.x&&p[0]<=pageButton.x+pageButton.w&&p[1]>=pageButton.y&&p[1]<=pageButton.y+pageButton.h){activeMenu='home';}
+  else if(activeMenu==='games'&&pageButton&&p&&p[0]>=pageButton.x&&p[0]<=pageButton.x+pageButton.w&&p[1]>=pageButton.y&&p[1]<=pageButton.y+pageButton.h){activeMenu='handlab';resetLab();}
+  else if(activeMenu==='home'){const b=menu.btn.find(q=>p&&p[0]>=q.x&&p[0]<=q.x+q.w&&p[1]>=q.y&&p[1]<=q.y+q.h);if(b?.n==='JOGOS')activeMenu='games';else if(b?.n==='CONFIGURAÇÕES')activeMenu='settings';}
+ }
+ lastPinch=pinching;
 }
 function exitCameraMode(){
   running = false;
@@ -329,6 +331,7 @@ function frame(ts){
     drawHands();
     if(runMode !== 'hands') drawMenu(stereo ? (e === 0 ? disp : -disp) : 0);
     ctx.restore();
+    if(stereo){ctx.save();ctx.strokeStyle='rgba(100,210,255,.3)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e*EW+EW/2,EH/2,Math.min(EW*.47,EH*.47),0,Math.PI*2);ctx.stroke();ctx.restore();}
   }
   handleMenuGestures();
 }
@@ -338,7 +341,7 @@ async function startCameraMode(mode){
   runMode = mode;
   const btn = mode === 'hands' ? $('testHands') : $('go');
   btn.disabled = true; $('ov').classList.add('loading');
-  stereo = false;
+  stereo = true;
   let step = 'permissões';
   try{
     document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
