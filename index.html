@@ -386,7 +386,93 @@ async function startCameraMode(mode){
     $('ov').classList.remove('loading'); btn.disabled = false; btn.textContent = 'TENTAR DE NOVO';
   }
 }
-$('go').onclick = () => startCameraMode('vr');
+
+/* ---------- WebXR imersivo para o menu inteiro ---------- */
+async function startImmersiveWebXR(){
+  const btn=$('go'); btn.disabled=true; $('ov').classList.add('loading');
+  let renderer=null, session=null, rafObjects=[];
+  try{
+    if(!navigator.xr) throw new Error('WebXR não está disponível neste navegador.');
+    const supported=await navigator.xr.isSessionSupported('immersive-vr');
+    if(!supported) throw new Error('Este navegador/aparelho não oferece immersive-vr. Vou abrir o modo compatível com câmera.');
+    const THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js');
+    const scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x050914);
+    const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.01,50);
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    renderer.setSize(innerWidth,innerHeight);
+    renderer.xr.enabled=true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+    document.body.appendChild(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xb9eaff,0x17213b,2));
+    const light=new THREE.PointLight(0x35cfff,18,8); light.position.set(0,2,1); scene.add(light);
+    const panel=new THREE.Group(); panel.position.set(0,1.55,-2.1); scene.add(panel);
+    const bg=new THREE.Mesh(new THREE.PlaneGeometry(1.45,1.35),new THREE.MeshStandardMaterial({color:0x08162d,roughness:.3,metalness:.35,emissive:0x06172a,emissiveIntensity:.8}));
+    panel.add(bg);
+    const edges=new THREE.LineSegments(new THREE.EdgesGeometry(bg.geometry),new THREE.LineBasicMaterial({color:0x4cc9f0})); panel.add(edges); edges.position.z=.012;
+    const makeText=(str,y,size,color=0xffffff)=>{const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;const g=canvas.getContext('2d');g.clearRect(0,0,1024,256);g.fillStyle='#'+color.toString(16).padStart(6,'0');g.font='bold 100px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(str,512,128);const tex=new THREE.CanvasTexture(canvas);const mesh=new THREE.Mesh(new THREE.PlaneGeometry(size,.22),new THREE.MeshBasicMaterial({map:tex,transparent:true}));mesh.position.set(0,y,.025);panel.add(mesh);return mesh;};
+    makeText('MENU VR',.43,.95,0xffffff);
+    const buttons=[];
+    for(const [i,label] of ['JOGOS','CONFIGURAÇÕES','RASTREAMENTO DE MÃOS'].entries()){
+      const y=.12-i*.34;
+      const plate=new THREE.Mesh(new THREE.PlaneGeometry(1.12,.25),new THREE.MeshBasicMaterial({color:0x16405b,transparent:true,opacity:.95}));
+      plate.position.set(0,y,.03);panel.add(plate);
+      const text=makeText(label,y,.88,0xffffff);
+      buttons.push({plate,text,label,y});
+    }
+    // Mãos WebXR: articulações reais quando o navegador fornece hand-tracking.
+    const handMeshes=[];
+    const jointNames=['wrist','thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip','index-finger-metacarpal','index-finger-phalanx-proximal','index-finger-phalanx-intermediate','index-finger-phalanx-distal','index-finger-tip','middle-finger-metacarpal','middle-finger-phalanx-proximal','middle-finger-phalanx-intermediate','middle-finger-phalanx-distal','middle-finger-tip','ring-finger-metacarpal','ring-finger-phalanx-proximal','ring-finger-phalanx-intermediate','ring-finger-phalanx-distal','ring-finger-tip','pinky-finger-metacarpal','pinky-finger-phalanx-proximal','pinky-finger-phalanx-intermediate','pinky-finger-phalanx-distal','pinky-finger-tip'];
+    const jointGeo=new THREE.SphereGeometry(.012,8,8);
+    for(let h=0;h<2;h++){const group=new THREE.Group();scene.add(group);const joints=jointNames.map(()=>{const m=new THREE.Mesh(jointGeo,new THREE.MeshBasicMaterial({color:0x48dfff}));group.add(m);return m;});handMeshes.push({group,joints});}
+    const statusCanvas=document.createElement('canvas');statusCanvas.width=512;statusCanvas.height=128;const sg=statusCanvas.getContext('2d');sg.fillStyle='#ffffff';sg.font='bold 38px system-ui';sg.textAlign='center';sg.fillText('WebXR ativo · mãos quando suportadas',256,72);const statusTex=new THREE.CanvasTexture(statusCanvas);const status=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.22),new THREE.MeshBasicMaterial({map:statusTex,transparent:true}));status.position.set(0,-.58,.03);panel.add(status);
+    const raycaster=new THREE.Raycaster(), tempMatrix=new THREE.Matrix4();
+    let pinchWas=[false,false], menuPage='home';
+    const close=document.createElement('button');close.textContent='✕';close.style.cssText='position:fixed;top:20px;right:20px;z-index:2147483647;width:52px;height:52px;border-radius:50%;background:#08162d;color:white;border:2px solid #4cc9f0;font-size:26px;';document.body.appendChild(close);
+    close.onclick=async()=>{try{await session?.end();}catch(e){}};
+    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+    await renderer.xr.setSession(session);
+    $('ov').style.display='none';
+    session.addEventListener('end',()=>{close.remove();renderer.setAnimationLoop(null);renderer.dispose();renderer.domElement.remove();$('ov').style.display='flex';$('ov').classList.remove('loading');btn.disabled=false;st.textContent='WebXR encerrado. Você voltou ao menu inicial.';});
+    renderer.setAnimationLoop((time,frame)=>{
+      if(frame){
+        const ref=renderer.xr.getReferenceSpace();
+        const sources=Array.from(session.inputSources||[]).filter(s=>s.hand);
+        for(let h=0;h<2;h++){
+          const source=sources[h],out=handMeshes[h];out.group.visible=!!source;
+          if(!source)continue;
+          const poses={};
+          for(let j=0;j<jointNames.length;j++){const space=source.hand.get(jointNames[j]);const pose=space&&frame.getJointPose(space,ref);if(pose){const p=pose.transform.position;out.joints[j].position.set(p.x,p.y,p.z);poses[jointNames[j]]=out.joints[j].position;}}
+          const thumb=poses['thumb-tip'],index=poses['index-finger-tip'];
+          if(thumb&&index){
+            const pinch=thumb.distanceTo(index)<.028;
+            if(pinch&&!pinchWas[h]){
+              const mid=thumb.clone().add(index).multiplyScalar(.5);
+              const local=panel.worldToLocal(mid.clone());
+              if(Math.abs(local.x)<.58&&local.y<.27&&local.y>-.55){
+                if(menuPage==='home'){menuPage=local.y>-.04?'games':local.y>-.38?'settings':'hands';}
+                else menuPage='home';
+                statusCanvas.width=512;sg.clearRect(0,0,512,128);sg.fillStyle='#fff';sg.font='bold 38px system-ui';sg.textAlign='center';sg.fillText(menuPage==='home'?'WebXR ativo · menu inicial':menuPage==='games'?'Jogos · menu em desenvolvimento':menuPage==='settings'?'Configurações':'Hand tracking WebXR ativo',256,72);statusTex.needsUpdate=true;
+              }
+            }
+            pinchWas[h]=pinch;
+          }
+        }
+      }
+      renderer.render(scene,camera);
+    });
+  }catch(e){
+    if(session){try{await session.end();}catch(_){}}
+    if(renderer){renderer.setAnimationLoop(null);renderer.dispose();renderer.domElement?.remove();}
+    const close=document.querySelector('body > button[style*="2147483647"]');if(close)close.remove();
+    $('ov').classList.remove('loading');btn.disabled=false;
+    if(String(e.message||e).includes('modo compatível')){st.textContent=e.message;startCameraMode('vr');}
+    else st.textContent='WebXR: '+(e.message||e)+'. Você pode usar o modo normal e o teste 6DOF.';
+  }
+}
+
+$('go').onclick = () => startImmersiveWebXR();
 $('testHands').onclick = () => startCameraMode('hands');
 
 $('test6').onclick = async () => {
